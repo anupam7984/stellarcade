@@ -2,6 +2,7 @@ const db = require('../config/database');
 const { client: redisClient } = require('../config/redis');
 const { server: horizonServer, rpc: sorobanRpc } = require('../config/stellar');
 const sorobanService = require('./soroban.service');
+const auditService = require('./audit.service');
 const logger = require('../utils/logger');
 
 const DEFAULT_TIMEOUT_MS = 5000;
@@ -233,6 +234,9 @@ const deepHealthCheck = async (options = {}) => {
     dependencies,
     soroban,
     contracts: contractsResult,
+    audit: {
+      writeFailures: auditService.getWriteMetrics(),
+    },
   };
 };
 
