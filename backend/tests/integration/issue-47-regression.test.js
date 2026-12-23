@@ -7,21 +7,25 @@ const fixtureName = `issue-47-fixture-${process.pid}`;
 const fixtureFile = `${fixtureName.replace(/-/g, '_')}.wasm`;
 
 function createFixture(directory) {
+  const createdDirectories = [];
+  let candidate = directory;
+  while (candidate.startsWith(workspaceRoot + path.sep) && !fs.existsSync(candidate)) {
+    createdDirectories.push(candidate);
+    candidate = path.dirname(candidate);
+  }
   fs.mkdirSync(directory, { recursive: true });
   const filePath = path.join(directory, fixtureFile);
   fs.writeFileSync(filePath, 'fixture');
 
   return () => {
     fs.rmSync(filePath, { force: true });
-    let currentDirectory = directory;
-    while (currentDirectory.startsWith(workspaceRoot)) {
+    for (const currentDirectory of createdDirectories) {
       try {
         fs.rmdirSync(currentDirectory);
       } catch (error) {
         if (error.code === 'ENOTEMPTY') break;
         if (error.code !== 'ENOENT') throw error;
       }
-      currentDirectory = path.dirname(currentDirectory);
     }
   };
 }
