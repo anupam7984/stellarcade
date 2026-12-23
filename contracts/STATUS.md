@@ -47,7 +47,7 @@ result whenever membership or test attributes change;
 | `ai-generated-game` | member | 8 |
 | `anti-cheat-bounties` | member | 19 |
 | `arena-ladder` | member | 13 |
-| `arena-passes` | member | 7 |
+| `arena-passes` | member | 12 |
 | `arena-sessions` | member | 10 |
 | `asset-escrow-v3` | member | 15 |
 | `attendance-pass` | member | 12 |
@@ -136,7 +136,7 @@ result whenever membership or test attributes change;
 | `prize-pool` | member | 35 |
 | `prize-router-v2` | member | 12 |
 | `prize-streamer` | member | 8 |
-| `profile-perks` | member | 4 |
+| `profile-perks` | member | 8 |
 | `quest-ledger-v2` | member | 7 |
 | `quest-redeemer` | member | 11 |
 | `queue-rewards` | member | 5 |
@@ -167,7 +167,7 @@ result whenever membership or test attributes change;
 | `sponsor-pool` | member | 11 |
 | `sponsorship-ledger` | member | 11 |
 | `squad-match` | member | 6 |
-| `squad-rewards` | member | 3 |
+| `squad-rewards` | member | 6 |
 | `squad-roster` | member | 5 |
 | `staking` | member | 11 |
 | `staking-rewards` | member | 7 |
@@ -191,7 +191,7 @@ result whenever membership or test attributes change;
 | `vote-escrow` | member | 7 |
 | `voucher-escrow` | member | 4 |
 | `voucher-minter` | member | 9 |
-| `wallet-claims-v2` | member | 6 |
+| `wallet-claims-v2` | member | 9 |
 | `wallet-reserves` | member | 14 |
 | `wordle-clone` | member | 25 |
 

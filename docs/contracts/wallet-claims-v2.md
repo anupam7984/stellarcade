@@ -75,6 +75,24 @@ pub fn settle_claim(env: Env, admin: Address, claim_id: u64) -> Result<(), Error
 
 `Result<(), Error>`
 
+### `claim_settlement_readiness`
+Checks the claim-specific settlement rules without changing storage. An eligible claim still requires the stored administrator to settle it. Returns the same state/policy error as settlement would for that claim.
+
+```rust
+pub fn claim_settlement_readiness(env: Env, claim_id: u64) -> Result<(), Error>
+```
+
+#### Parameters
+
+| Name | Type |
+|------|------|
+| `env` | `Env` |
+| `claim_id` | `u64` |
+
+#### Return Type
+
+`Result<(), Error>`
+
 ### `claim_pressure_snapshot`
 ```rust
 pub fn claim_pressure_snapshot(env: Env, wallet: Address) -> ClaimPressureSnapshot
@@ -92,6 +110,8 @@ pub fn claim_pressure_snapshot(env: Env, wallet: Address) -> ClaimPressureSnapsh
 `ClaimPressureSnapshot`
 
 ### `cooldown_threshold_accessor`
+Reports the wallet's aggregate cooldown window. `currently_blocked` means the policy is paused or some qualifying claim is cooling; an individual claim may still be ready. Use `claim_settlement_readiness` for a specific claim.
+
 ```rust
 pub fn cooldown_threshold_accessor(env: Env, wallet: Address) -> CooldownThresholdAccessor
 ```

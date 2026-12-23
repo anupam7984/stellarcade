@@ -29,6 +29,8 @@ pub enum Error {
     ClaimNotFound = 4,
     AlreadySettled = 5,
     ClaimAlreadyExists = 6,
+    ClaimNotMatured = 7,
+    PolicyPaused = 8,
 }
 
 #[contract]
@@ -104,13 +106,17 @@ impl WalletClaimsV2 {
 
     pub fn settle_claim(env: Env, admin: Address, claim_id: u64) -> Result<(), Error> {
         require_admin(&env, &admin)?;
-        let mut claim = storage::get_claim(&env, claim_id).ok_or(Error::ClaimNotFound)?;
-        if claim.settled {
-            return Err(Error::AlreadySettled);
-        }
+        let mut claim = eligible_claim(&env, claim_id)?;
         claim.settled = true;
         storage::set_claim(&env, &claim);
         Ok(())
+    }
+
+    /// Checks the claim-specific settlement rules without changing storage.
+    /// An eligible claim still requires the stored administrator to settle it.
+    /// Returns the same state/policy error as settlement would for that claim.
+    pub fn claim_settlement_readiness(env: Env, claim_id: u64) -> Result<(), Error> {
+        eligible_claim(&env, claim_id).map(|_| ())
     }
 
     pub fn claim_pressure_snapshot(env: Env, wallet: Address) -> ClaimPressureSnapshot {
@@ -158,6 +164,10 @@ impl WalletClaimsV2 {
         }
     }
 
+    /// Reports the wallet's aggregate cooldown window. `currently_blocked`
+    /// means the policy is paused or some qualifying claim is cooling; an
+    /// individual claim may still be ready. Use `claim_settlement_readiness`
+    /// for a specific claim.
     pub fn cooldown_threshold_accessor(env: Env, wallet: Address) -> CooldownThresholdAccessor {
         let now = env.ledger().timestamp();
         let configured = env.storage().instance().has(&DataKey::Admin);
@@ -205,6 +215,24 @@ impl WalletClaimsV2 {
             now,
         }
     }
+}
+
+fn eligible_claim(env: &Env, claim_id: u64) -> Result<WalletClaimRecord, Error> {
+    let claim = storage::get_claim(env, claim_id).ok_or(Error::ClaimNotFound)?;
+    if claim.settled {
+        return Err(Error::AlreadySettled);
+    }
+    if let Some(policy) = storage::get_policy(env, &claim.wallet) {
+        if policy.paused {
+            return Err(Error::PolicyPaused);
+        }
+        if claim.amount >= policy.threshold_amount
+            && env.ledger().timestamp() < claim.available_after
+        {
+            return Err(Error::ClaimNotMatured);
+        }
+    }
+    Ok(claim)
 }
 
 fn require_admin(env: &Env, caller: &Address) -> Result<(), Error> {

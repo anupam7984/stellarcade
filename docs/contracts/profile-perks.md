@@ -18,6 +18,45 @@ pub fn init(env: Env, admin: Address) -> Result<(), Error>
 
 `Result<(), Error>`
 
+### `set_catalog`
+Replaces the stored perk catalog. Requires the stored admin. Invalid catalogs (zero or duplicate perk IDs, non-increasing thresholds) are rejected and the previous catalog stays active; replacing a catalog never changes stored user points.
+
+```rust
+pub fn set_catalog(env: Env, admin: Address, catalog: PerkCatalog) -> Result<(), Error>
+```
+
+#### Parameters
+
+| Name | Type |
+|------|------|
+| `env` | `Env` |
+| `admin` | `Address` |
+| `catalog` | `PerkCatalog` |
+
+#### Return Type
+
+`Result<(), Error>`
+
+### `set_user_points`
+Sets the stored point balance for a user. Requires the stored admin.
+
+```rust
+pub fn set_user_points(env: Env, admin: Address, user: Address, points: u32) -> Result<(), Error>
+```
+
+#### Parameters
+
+| Name | Type |
+|------|------|
+| `env` | `Env` |
+| `admin` | `Address` |
+| `user` | `Address` |
+| `points` | `u32` |
+
+#### Return Type
+
+`Result<(), Error>`
+
 ### `active_perk_summary`
 Returns the currently active perk summary for a user profile.  Empty/missing behavior: - Not-yet-configured catalogs return `configured = false` with zero-value fields. - Unknown users default to `points = 0`.
 

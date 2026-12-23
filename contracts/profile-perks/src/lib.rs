@@ -30,6 +30,9 @@ pub enum DataKey {
 #[repr(u32)]
 pub enum Error {
     AlreadyInitialized = 1,
+    NotInitialized = 2,
+    NotAuthorized = 3,
+    InvalidCatalog = 4,
 }
 
 #[contract]
@@ -42,6 +45,33 @@ impl ProfilePerks {
             return Err(Error::AlreadyInitialized);
         }
         env.storage().instance().set(&DataKey::Admin, &admin);
+        Ok(())
+    }
+
+    /// Replaces the stored perk catalog. Requires the stored admin.
+    /// Invalid catalogs (zero or duplicate perk IDs, non-increasing thresholds)
+    /// are rejected and the previous catalog stays active; replacing a catalog
+    /// never changes stored user points.
+    pub fn set_catalog(env: Env, admin: Address, catalog: PerkCatalog) -> Result<(), Error> {
+        require_admin(&env, &admin)?;
+        validate_catalog(&catalog)?;
+        storage::set_catalog(&env, &catalog);
+        Ok(())
+    }
+
+    /// Sets the stored point balance for a user. Requires the stored admin.
+    pub fn set_user_points(
+        env: Env,
+        admin: Address,
+        user: Address,
+        points: u32,
+    ) -> Result<(), Error> {
+        require_admin(&env, &admin)?;
+        let state = UserPerkState {
+            user: user.clone(),
+            points,
+        };
+        storage::set_user_state(&env, &user, &state);
         Ok(())
     }
 
@@ -143,4 +173,39 @@ impl ProfilePerks {
     pub fn expiration_gap(env: Env, user: Address) -> UnlockGapSnapshot {
         Self::unlock_gap(env, user)
     }
+}
+
+fn require_admin(env: &Env, caller: &Address) -> Result<(), Error> {
+    let admin: Address = env
+        .storage()
+        .instance()
+        .get(&DataKey::Admin)
+        .ok_or(Error::NotInitialized)?;
+    caller.require_auth();
+    if &admin != caller {
+        return Err(Error::NotAuthorized);
+    }
+    Ok(())
+}
+
+fn validate_catalog(catalog: &PerkCatalog) -> Result<(), Error> {
+    let len = catalog.tiers.len();
+    for i in 0..len {
+        let tier = catalog.tiers.get(i).unwrap();
+        if tier.perk_id == 0 {
+            return Err(Error::InvalidCatalog);
+        }
+        for j in (i + 1)..len {
+            if catalog.tiers.get(j).unwrap().perk_id == tier.perk_id {
+                return Err(Error::InvalidCatalog);
+            }
+        }
+        if i > 0 {
+            let prev = catalog.tiers.get(i - 1).unwrap();
+            if tier.required_points <= prev.required_points {
+                return Err(Error::InvalidCatalog);
+            }
+        }
+    }
+    Ok(())
 }

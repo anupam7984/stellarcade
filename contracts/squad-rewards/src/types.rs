@@ -1,8 +1,26 @@
 #![allow(dead_code)]
 
-use soroban_sdk::contracttype;
+use soroban_sdk::{contracttype, Address};
+
+/// One binding from a verified legacy index to its authenticated owner.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct OwnerBinding {
+    pub index: u32,
+    pub owner: Address,
+}
 
 /// Per-member payout record within a squad reward round.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct BoundMemberPayout {
+    pub member_index: u32,
+    pub member: Address,
+    pub amount: i128,
+    pub claimed: bool,
+}
+
+// Exact on-chain record layout written by clients before owner binding.
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct MemberPayout {
