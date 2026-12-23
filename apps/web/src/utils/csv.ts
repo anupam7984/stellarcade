@@ -17,12 +17,17 @@ export function escapeCsvCell(value: string | number | boolean | null | undefine
   return str;
 }
 
+/**
+ * Serializes columns as the header and rows in their input order, using CRLF
+ * between records. With no rows, nonempty columns still produce a header-only
+ * CSV; with no columns, the header (and a zero-row result) is an empty string.
+ */
 export function serializeToCsv<T>(options: SerializeCsvOptions<T>): string {
   const { columns, rows } = options;
 
-  if (rows.length === 0) return "";
-
   const header = columns.map((c) => escapeCsvCell(c.header)).join(",");
+  if (rows.length === 0) return header;
+
   const body = rows.map((row) =>
     columns.map((c) => escapeCsvCell(c.accessor(row))).join(",")
   );

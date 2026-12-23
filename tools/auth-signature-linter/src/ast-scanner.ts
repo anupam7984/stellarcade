@@ -36,18 +36,19 @@ export function scanHelpers(source: string, filePath: string): FunctionInfo[] {
 /** Extract calls to same-file functions together with their argument expressions. */
 export function extractCalls(body: string): HelperCall[] {
   const calls: HelperCall[] = [];
+  const code = maskNonCode(body);
   CALL_RE.lastIndex = 0;
   let match: RegExpExecArray | null;
-  while ((match = CALL_RE.exec(body)) !== null) {
+  while ((match = CALL_RE.exec(code)) !== null) {
     const name = match[1];
     if (NON_HELPER_CALLS.has(name)) continue;
 
     const argsStart = match.index + match[0].length;
     let depth = 1;
     let argsEnd = -1;
-    for (let i = argsStart; i < body.length; i++) {
-      if (body[i] === '(') depth++;
-      else if (body[i] === ')') {
+    for (let i = argsStart; i < code.length; i++) {
+      if (code[i] === '(') depth++;
+      else if (code[i] === ')') {
         depth--;
         if (depth === 0) {
           argsEnd = i;
@@ -56,13 +57,14 @@ export function extractCalls(body: string): HelperCall[] {
       }
     }
     if (argsEnd === -1) continue;
-    calls.push({ name, args: splitParams(body.slice(argsStart, argsEnd)).map((arg) => arg.trim()) });
+    calls.push({ name, args: splitParams(code.slice(argsStart, argsEnd)).map((arg) => arg.trim()) });
   }
   return calls;
 }
 
 function scanAll(source: string, filePath: string): FunctionInfo[] {
   const functions: FunctionInfo[] = [];
+  const code = maskNonCode(source);
   const lines = source.split('\n');
   // Precompute cumulative character offsets per line for line-number lookup.
   const lineStarts: number[] = [0];
@@ -82,10 +84,10 @@ function scanAll(source: string, filePath: string): FunctionInfo[] {
 
   FN_SIGNATURE_RE.lastIndex = 0;
   let match: RegExpExecArray | null;
-  while ((match = FN_SIGNATURE_RE.exec(source)) !== null) {
+  while ((match = FN_SIGNATURE_RE.exec(code)) !== null) {
     const [full, name, paramList] = match;
     const sigStart = match.index;
-    const bodyOpenBrace = source.indexOf('{', sigStart + full.length - 1);
+    const bodyOpenBrace = code.indexOf('{', sigStart + full.length - 1);
     if (bodyOpenBrace === -1) continue; // trait method declaration with no body, or malformed source: skip
 
     // Skip past anything between the signature and `{` that isn't a brace
@@ -93,9 +95,9 @@ function scanAll(source: string, filePath: string): FunctionInfo[] {
     // exactly at the found `{`.
     let depth = 0;
     let bodyEnd = -1;
-    for (let i = bodyOpenBrace; i < source.length; i++) {
-      if (source[i] === '{') depth++;
-      else if (source[i] === '}') {
+    for (let i = bodyOpenBrace; i < code.length; i++) {
+      if (code[i] === '{') depth++;
+      else if (code[i] === '}') {
         depth--;
         if (depth === 0) {
           bodyEnd = i;
@@ -105,7 +107,7 @@ function scanAll(source: string, filePath: string): FunctionInfo[] {
     }
     if (bodyEnd === -1) continue; // unbalanced braces in malformed source: skip rather than crash
 
-    const body = source.slice(bodyOpenBrace + 1, bodyEnd);
+    const body = code.slice(bodyOpenBrace + 1, bodyEnd);
     functions.push({
       name,
       filePath,
@@ -121,6 +123,131 @@ function scanAll(source: string, filePath: string): FunctionInfo[] {
   }
 
   return functions;
+}
+
+/**
+ * Replace comments and literals with spaces so lexical scans only see Rust
+ * code. Newlines are retained to keep offsets and reported line numbers stable.
+ */
+function maskNonCode(source: string): string {
+  const chars = source.split('');
+  const mask = (start: number, end: number): void => {
+    for (let i = start; i < end; i++) {
+      if (chars[i] !== '\n' && chars[i] !== '\r') chars[i] = ' ';
+    }
+  };
+
+  for (let i = 0; i < source.length;) {
+    if (source.startsWith('//', i)) {
+      let end = source.indexOf('\n', i);
+      if (end === -1) end = source.length;
+      mask(i, end);
+      i = end;
+      continue;
+    }
+
+    if (source.startsWith('/*', i)) {
+      let depth = 1;
+      let end = i + 2;
+      while (end < source.length && depth > 0) {
+        if (source.startsWith('/*', end)) {
+          depth++;
+          end += 2;
+        } else if (source.startsWith('*/', end)) {
+          depth--;
+          end += 2;
+        } else {
+          end++;
+        }
+      }
+      mask(i, end);
+      i = end;
+      continue;
+    }
+
+    const rawStringEnd = findRawStringEnd(source, i);
+    if (rawStringEnd !== undefined) {
+      mask(i, rawStringEnd);
+      i = rawStringEnd;
+      continue;
+    }
+
+    if (source[i] === '"') {
+      const end = findQuotedEnd(source, i, '"');
+      mask(i, end);
+      i = end;
+      continue;
+    }
+
+    if (source[i] === "'") {
+      const end = findCharLiteralEnd(source, i);
+      if (end !== undefined) {
+        mask(i, end);
+        i = end;
+        continue;
+      }
+    }
+
+    i++;
+  }
+
+  return chars.join('');
+}
+
+/** Find the end of a raw string (including Rust byte/C raw string prefixes). */
+function findRawStringEnd(source: string, start: number): number | undefined {
+  let marker = start;
+  if (source[marker] === 'b' || source[marker] === 'c') {
+    if (source[marker + 1] !== 'r') return undefined;
+    marker++;
+  } else if (source[marker] !== 'r') {
+    return undefined;
+  }
+
+  let cursor = marker + 1;
+  while (source[cursor] === '#') cursor++;
+  if (source[cursor] !== '"') return undefined;
+
+  const terminator = `"${'#'.repeat(cursor - marker - 1)}`;
+  const close = source.indexOf(terminator, cursor + 1);
+  return close === -1 ? source.length : close + terminator.length;
+}
+
+/** Find the end of an escaped quoted string, or EOF for an unterminated one. */
+function findQuotedEnd(source: string, start: number, quote: string): number {
+  for (let i = start + 1; i < source.length; i++) {
+    if (source[i] === '\\') {
+      i++;
+    } else if (source[i] === quote) {
+      return i + 1;
+    }
+  }
+  return source.length;
+}
+
+/** Distinguish character literals from Rust lifetimes and labels. */
+function findCharLiteralEnd(source: string, start: number): number | undefined {
+  let cursor = start + 1;
+  if (cursor >= source.length || source[cursor] === '\n' || source[cursor] === '\r') return undefined;
+
+  if (source[cursor] === '\\') {
+    cursor++;
+    if (source[cursor] === 'u' && source[cursor + 1] === '{') {
+      cursor += 2;
+      while (cursor < source.length && source[cursor] !== '}' && source[cursor] !== '\n') cursor++;
+      if (source[cursor] !== '}') return undefined;
+      cursor++;
+    } else if (source[cursor] === 'x') {
+      cursor += 3;
+    } else {
+      cursor++;
+    }
+  } else {
+    const codePoint = source.codePointAt(cursor);
+    cursor += codePoint !== undefined && codePoint > 0xffff ? 2 : 1;
+  }
+
+  return source[cursor] === "'" ? cursor + 1 : undefined;
 }
 
 /** Extract parameter names declared with a bare `Address` type. */

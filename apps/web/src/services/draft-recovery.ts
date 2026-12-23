@@ -16,7 +16,7 @@ const DEFAULT_MAX_AGE = 24 * 60 * 60 * 1000; // 24 hours
 export class DraftRecoveryService {
   private static instance: DraftRecoveryService;
   private maxAge: number;
-  private autoSaveTimers: Map<string, ReturnType<typeof setTimeout>> = new Map();
+  private autoSaveTimers: Map<string, ReturnType<typeof setInterval>> = new Map();
 
   private constructor(opts?: DraftRecoveryOptions) {
     this.maxAge = opts?.maxAge ?? DEFAULT_MAX_AGE;
@@ -76,18 +76,23 @@ export class DraftRecoveryService {
   }
 
   clearDraft(formId: string): void {
+    this.clearAutoSaveTimer(formId);
+
     try {
       const key = this.getStorageKey(formId);
       if (typeof window !== "undefined" && window.localStorage) {
         window.localStorage.removeItem(key);
       }
-      this.clearAutoSaveTimer(formId);
     } catch (e) {
       console.warn(`Failed to clear draft for form ${formId}:`, e);
     }
   }
 
   clearAllDrafts(): void {
+    for (const [formId, timer] of this.autoSaveTimers) {
+      this.clearAutoSaveTimer(formId, timer);
+    }
+
     try {
       if (typeof window !== "undefined" && window.localStorage) {
         const keys = Object.keys(window.localStorage);
@@ -97,7 +102,6 @@ export class DraftRecoveryService {
           }
         });
       }
-      this.autoSaveTimers.clear();
     } catch (e) {
       console.warn("Failed to clear all drafts:", e);
     }
@@ -139,24 +143,33 @@ export class DraftRecoveryService {
     getFormData: () => Record<string, any>,
     debounceMs: number = 1000
   ): () => void {
-    const save = () => {
+    this.clearAutoSaveTimer(formId);
+
+    const timer = setInterval(() => {
+      if (this.autoSaveTimers.get(formId) !== timer) {
+        return;
+      }
+
       const data = getFormData();
       this.saveDraft(formId, data);
-    };
+    }, debounceMs);
 
-    const timer = setInterval(save, debounceMs);
     this.autoSaveTimers.set(formId, timer);
 
     return () => {
-      this.clearAutoSaveTimer(formId);
+      this.clearAutoSaveTimer(formId, timer);
     };
   }
 
-  private clearAutoSaveTimer(formId: string): void {
-    const timer = this.autoSaveTimers.get(formId);
-    if (timer) {
+  private clearAutoSaveTimer(
+    formId: string,
+    timer = this.autoSaveTimers.get(formId)
+  ): void {
+    if (timer !== undefined) {
       clearInterval(timer);
-      this.autoSaveTimers.delete(formId);
+      if (this.autoSaveTimers.get(formId) === timer) {
+        this.autoSaveTimers.delete(formId);
+      }
     }
   }
 

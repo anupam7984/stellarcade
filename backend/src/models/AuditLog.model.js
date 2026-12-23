@@ -27,7 +27,8 @@ const AuditLog = {
       const rows = await db('audit_logs').insert(normalizedEntry).returning('*');
       return rows[0];
     } catch (error) {
-      logger.error('Error in AuditLog.create:', error);
+      // Database error messages can contain query bindings and credentials.
+      logger.error('Error in AuditLog.create');
       throw error;
     }
   },

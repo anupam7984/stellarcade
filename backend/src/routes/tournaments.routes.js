@@ -9,11 +9,33 @@ const routeDocs = [
     method: 'get',
     path: '/',
     operationId: 'getTournaments',
-    summary: 'List all tournaments',
+    summary: 'List tournaments',
     tags: ['Tournaments'],
+    parameters: [
+      {
+        in: 'query',
+        name: 'limit',
+        required: false,
+        description: 'Page size (default 20, minimum 1, maximum 100).',
+        schema: { type: 'integer', minimum: 1, maximum: 100, default: 20 },
+      },
+      {
+        in: 'query',
+        name: 'cursor',
+        required: false,
+        description: 'Opaque cursor from X-Next-Cursor. Omit to start from the newest tournament.',
+        schema: { type: 'string' },
+      },
+    ],
     responses: {
       200: {
         description: 'Tournaments returned successfully',
+        headers: {
+          'X-Next-Cursor': {
+            description: 'Cursor for the next page; absent when no further page exists.',
+            schema: { type: 'string' },
+          },
+        },
         content: {
           'application/json': {
             schema: {
@@ -29,6 +51,14 @@ const routeDocs = [
                 },
               },
             },
+          },
+        },
+      },
+      400: {
+        description: 'Invalid page limit or cursor',
+        content: {
+          'application/json': {
+            schema: { $ref: '#/components/schemas/ErrorEnvelope' },
           },
         },
       },

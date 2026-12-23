@@ -42,7 +42,7 @@ describe('issue-43 audit metadata bounds', () => {
   test('deeply nested metadata is bounded', async () => {
     let deep = { value: 'leaf' };
     for (let i = 0; i < 40; i += 1) {
-      deep = { nested: deep };
+      deep = [deep];
     }
 
     await audit.log({ actor: 'u1', action: 'wallet.deposit', target: 'u1', metadata: deep });
@@ -52,7 +52,7 @@ describe('issue-43 audit metadata bounds', () => {
   });
 
   test('oversized metadata is summarized without throwing', async () => {
-    const oversized = { blob: 'x'.repeat(9000), note: 'ok' };
+    const oversized = { blob: '\u00e9'.repeat(4500), note: 'ok' };
     await expect(
       audit.log({ actor: 'u1', action: 'wallet.deposit', target: 'u1', metadata: oversized })
     ).resolves.toBeUndefined();

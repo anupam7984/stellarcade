@@ -102,6 +102,14 @@ This is a lightweight lexical scanner, not a full Rust parser or the
 Soroban SDK's own macro expansion. It deliberately does not attempt to
 handle every possible shape a contract could take:
 
+- Comments and string/character literals are masked before matching functions,
+  braces, and calls; line breaks are retained so reported line numbers remain
+  stable. Line comments, nested block comments, escaped strings, raw strings,
+  and character literals are excluded from rule checks.
+- Empty source and source with no recognizable function bodies produce no
+  findings. A malformed or unterminated comment/literal is masked through EOF,
+  and a function with a missing or unbalanced body is skipped. This scanner
+  does not validate Rust syntax.
 - Only a bare `name: Address` parameter is recognized as a caller identity. An `Address` wrapped in a custom struct, `Option<Address>`, or reached via a type alias is not detected.
 - `&Address` reference parameters are excluded, since Soroban host bindings pass `Address` by value for the "authorizing caller" convention this linter checks.
 - Functions generated entirely by a macro (rather than appearing as literal `pub fn` source) are not visible to a source-level scan.

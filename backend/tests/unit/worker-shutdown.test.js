@@ -190,6 +190,6 @@ describe('oracle worker — shutdown drain (#1577)', () => {
     expect(Date.now() - began).toBeGreaterThanOrEqual(45);
 
     gate.resolve();
-    await tick();
+    await worker.stop({ deadlineMs: 5000 });
   });
 });

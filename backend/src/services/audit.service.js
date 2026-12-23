@@ -12,7 +12,7 @@ const REDACTED = '[REDACTED]';
 const MAX_METADATA_DEPTH = 20;
 const MAX_METADATA_BYTES = 8 * 1024;
 const MAX_FAILURES_TOTAL = 1_000_000_000;
-const MAX_FAILURE_MESSAGE_LENGTH = 200;
+const AUDIT_FAILURE_MESSAGE = 'audit write failed';
 
 const auditWriteMetrics = {
   failuresTotal: 0,
@@ -65,15 +65,15 @@ const normalizeValue = (value) => {
 
 const utf8Bytes = (value) => Buffer.byteLength(value, 'utf8');
 
-const summarizeFailureMessage = (error) => {
-  const message = error && typeof error.message === 'string' ? error.message : 'audit write failed';
-  return message.replace(/[\r\n\t]+/g, ' ').slice(0, MAX_FAILURE_MESSAGE_LENGTH);
-};
-
-const recordWriteFailure = (error) => {
-  auditWriteMetrics.failuresTotal = Math.min(auditWriteMetrics.failuresTotal + 1, MAX_FAILURES_TOTAL);
+// Driver exceptions may contain query bindings, credentials or user data.
+// A fixed summary keeps the public health metric and audit log safe.
+const recordWriteFailure = () => {
+  auditWriteMetrics.failuresTotal = Math.min(
+    auditWriteMetrics.failuresTotal + 1,
+    MAX_FAILURES_TOTAL
+  );
   auditWriteMetrics.lastFailureAt = new Date().toISOString();
-  auditWriteMetrics.lastFailureMessage = summarizeFailureMessage(error);
+  auditWriteMetrics.lastFailureMessage = AUDIT_FAILURE_MESSAGE;
 };
 
 const inspectMetadataShape = (value, depth = 0, seen = new WeakSet()) => {
@@ -173,7 +173,10 @@ const serializeMetadata = (metadata) => {
   }
 
   if (typeof serialized !== 'string') {
-    serialized = JSON.stringify({ __audit_metadata_error: 'unsafe_metadata', reason: 'not_serializable' });
+    serialized = JSON.stringify({
+      __audit_metadata_error: 'unsafe_metadata',
+      reason: 'not_serializable',
+    });
   }
 
   if (utf8Bytes(serialized) > MAX_METADATA_BYTES) {
@@ -212,8 +215,8 @@ const hasPayload = (params) => Object.prototype.hasOwnProperty.call(params, 'pay
  * @param {object} [params.metadata] - Additional non-sensitive context
  */
 const log = async (params) => {
-  const { actor, action, target, payload, outcome = 'success', metadata } = params || {};
   try {
+    const { actor, action, target, payload, outcome = 'success', metadata } = params || {};
     const entry = {
       actor: String(actor),
       action,
@@ -230,9 +233,9 @@ const log = async (params) => {
     }
 
     await AuditLog.create(entry);
-  } catch (error) {
-    recordWriteFailure(error);
-    logger.error(`[AuditService] Failed to write audit log: ${summarizeFailureMessage(error)}`);
+  } catch (_error) {
+    recordWriteFailure();
+    logger.error('[AuditService] Failed to write audit log');
   }
 };
 

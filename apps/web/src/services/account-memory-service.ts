@@ -3,6 +3,7 @@
  * Kept intentionally simple: no encryption, no expiry - just address + metadata.
  */
 
+import { StrKey } from '@stellar/stellar-sdk';
 import type { RecentAccount } from '../components/AccountSwitcher.types';
 
 const STORAGE_KEY = 'stc_recent_accounts_v1';
@@ -10,7 +11,6 @@ const MAX_ENTRIES = 5;
 const MAX_LABEL_LENGTH = 64;
 const MAX_PROVIDER_LENGTH = 64;
 const MAX_NETWORK_LENGTH = 32;
-const STELLAR_PUBLIC_KEY_RE = /^G[A-Z2-7]{55}$/;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -40,7 +40,7 @@ function normalizeAccount(value: unknown): RecentAccount | null {
   }
 
   const address = typeof value.address === 'string' ? value.address.trim() : '';
-  if (!STELLAR_PUBLIC_KEY_RE.test(address)) {
+  if (!StrKey.isValidEd25519PublicKey(address)) {
     return null;
   }
 
@@ -105,8 +105,8 @@ export function getRecentAccounts(): RecentAccount[] {
 }
 
 export function recordAccountUsage(account: Omit<RecentAccount, 'lastUsedAt'>): void {
-  const normalizedAddress = typeof account.address === 'string' ? account.address.trim() : '';
-  if (!STELLAR_PUBLIC_KEY_RE.test(normalizedAddress)) {
+  const normalizedAddress = typeof account?.address === 'string' ? account.address.trim() : '';
+  if (!StrKey.isValidEd25519PublicKey(normalizedAddress)) {
     return;
   }
 

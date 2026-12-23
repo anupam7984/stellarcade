@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { scanFunctions, scanHelpers, extractCalls } from './ast-scanner';
+import { checkAll } from './rules';
 
 describe('scanFunctions', () => {
   it('extracts a simple pub fn with an Address parameter', () => {
@@ -99,6 +100,70 @@ describe('scanFunctions', () => {
     expect(fns[0].allParams).toEqual(['env', 'from', 'to', 'amount']);
     expect(fns[0].roleAnnotations).toEqual({ to: 'beneficiary' });
   });
+
+  it('does not accept authorization written in a comment', () => {
+    const source = `
+      pub fn withdraw(env: Env, caller: Address) {
+          // caller.require_auth();
+          env.storage().instance().set(&DataKey::Balance, &0i128);
+      }
+    `;
+    const functions = scanFunctions(source, 'lib.rs');
+
+    expect(functions[0].body).not.toContain('require_auth');
+    expect(checkAll(functions)).toHaveLength(1);
+  });
+
+  it('does not accept authorization written in a string literal', () => {
+    const source = `
+      pub fn withdraw(env: Env, caller: Address) {
+          let note = "caller.require_auth();";
+          env.storage().instance().set(&DataKey::Balance, &0i128);
+      }
+    `;
+    expect(checkAll(scanFunctions(source, 'lib.rs'))).toHaveLength(1);
+  });
+
+  it('does not treat a storage write written in a string literal as a mutation', () => {
+    const source = `
+      pub fn inspect(env: Env, caller: Address) {
+          let example = "env.storage().instance().set(&k, &v);";
+      }
+    `;
+    expect(checkAll(scanFunctions(source, 'lib.rs'))).toEqual([]);
+  });
+
+  it('ignores raw-string braces and fake mutations while preserving real code', () => {
+    const source = `
+      pub fn withdraw(env: Env, caller: Address) {
+          let note = r##" } env.storage().instance().set(&k, &v); fn forged() { "##;
+          caller.require_auth();
+          env.storage().instance().set(&DataKey::Balance, &0i128);
+      }
+    `;
+    const functions = scanFunctions(source, 'lib.rs');
+
+    expect(functions.map((fn) => fn.name)).toEqual(['withdraw']);
+    expect(functions[0].body).toContain('caller.require_auth()');
+    expect(functions[0].body).not.toContain('forged');
+    expect(checkAll(functions)).toEqual([]);
+  });
+
+  it('does not treat a helper call inside a literal as authorization', () => {
+    const source = `
+      pub fn withdraw(env: Env, caller: Address) {
+          let note = "authorize(&env, &caller)";
+          env.storage().instance().set(&DataKey::Balance, &0i128);
+      }
+      fn authorize(env: Env, who: Address) {
+          who.require_auth();
+      }
+    `;
+    const functions = [...scanFunctions(source, 'lib.rs'), ...scanHelpers(source, 'lib.rs')];
+
+    expect(functions[0].calls).toEqual([]);
+    expect(checkAll(functions)).toHaveLength(1);
+  });
 });
 
 describe('scanHelpers', () => {
@@ -145,5 +210,10 @@ describe('extractCalls', () => {
     expect(names).not.toContain('storage');
     expect(names).not.toContain('set');
     expect(names).not.toContain('require_auth');
+  });
+
+  it('ignores calls inside comments and string literals', () => {
+    const body = '// authorize(&env, &caller);\nlet text = "write_balance(&env, &caller, 0)";';
+    expect(extractCalls(body)).toEqual([]);
   });
 });

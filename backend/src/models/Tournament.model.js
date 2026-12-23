@@ -6,15 +6,33 @@ const logger = require('../utils/logger');
 
 const TournamentModel = {
   /**
-   * Lists all tournaments, most recently created first.
+   * Lists a bounded tournament page, most recently created first.
    *
-   * @returns {Promise<Array<{id: number, gameType: string, status: string, prizePool: string}>>}
+   * @param {{limit: number, cursor?: {createdAt: string, id: number}}} options
+   * @returns {Promise<Array<{id: number, gameType: string, status: string, prizePool: string, createdAt: Date|string}>>}
    */
-  async listAll() {
+  async listAll({ limit = 20, cursor } = {}) {
     try {
-      return await db('tournaments')
-        .select('id', 'game_type as gameType', 'status', 'prize_pool as prizePool')
-        .orderBy('created_at', 'desc');
+      const query = db('tournaments').select(
+        'id',
+        'game_type as gameType',
+        'status',
+        'prize_pool as prizePool',
+        db.raw('CAST(?? AS TEXT) as ??', ['created_at', 'createdAt'])
+      );
+
+      if (cursor) {
+        query.andWhere(function applyCursor() {
+          this.where('created_at', '<', cursor.createdAt).orWhere(function applyIdTieBreak() {
+            this.where('created_at', '=', cursor.createdAt).andWhere('id', '<', cursor.id);
+          });
+        });
+      }
+
+      return await query
+        .orderBy('created_at', 'desc')
+        .orderBy('id', 'desc')
+        .limit(limit + 1);
     } catch (error) {
       logger.error('Error in TournamentModel.listAll:', error);
       throw error;

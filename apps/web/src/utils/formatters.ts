@@ -148,6 +148,11 @@ function isAddressLike(s: string): boolean {
   );
 }
 
+/** Stellar transaction hashes are exactly 32 bytes encoded as hexadecimal. */
+function isTransactionHash(s: string): boolean {
+  return /^[a-fA-F0-9]{64}$/.test(s);
+}
+
 /**
  * Format a token amount with optional precision and symbol.
  *
@@ -346,26 +351,36 @@ export function formatTxTimestamp(
 /**
  * Truncate a transaction hash for receipt display.
  *
- * Returns a shortened hash (e.g., "GABC...xyz1").
- * Validates hash-like shape (length 12-64, base32 chars). Invalid input returns FALLBACK_ADDRESS.
+ * Accepts exactly 64 hexadecimal characters, case-insensitively, and trims
+ * surrounding whitespace before validation. The original letter case is kept
+ * in the display. Invalid input returns FALLBACK_ADDRESS.
  */
 export function truncateHash(
   hash: string | null | undefined,
   options: FormatAddressOptions = {},
 ): string {
-  return formatAddress(hash, {
-    startChars: options.startChars ?? 8,
-    endChars: options.endChars ?? 8,
-    separator: options.separator ?? "...",
-  });
+  if (isNil(hash) || typeof hash !== "string") return FALLBACK_ADDRESS;
+  const trimmed = hash.trim();
+  if (!isTransactionHash(trimmed)) return FALLBACK_ADDRESS;
+
+  const startChars = Math.max(0, Math.min(20, options.startChars ?? 8));
+  const endChars = Math.max(0, Math.min(20, options.endChars ?? 8));
+  const separator = typeof options.separator === "string" ? options.separator : "...";
+
+  if (trimmed.length <= startChars + endChars) return trimmed;
+  const start = trimmed.slice(0, startChars);
+  const end = endChars > 0 ? trimmed.slice(-endChars) : "";
+  return `${start}${separator}${end}`;
 }
 
 /**
  * Format a value for display alongside a copy affordance.
  *
  * Returns `{ display, full }` where `display` is truncated for inline
- * rendering and `full` is the raw value to copy. Callers can use `display`
- * as visible text and hand `full` to `useCopyFeedback.copy()`.
+ * rendering and `full` is the trimmed, untruncated value to copy. A valid
+ * transaction hash uses hash formatting; other values use wallet-address
+ * formatting. Callers can use `display` as visible text and hand `full` to
+ * `useCopyFeedback.copy()`.
  */
 export function formatCopyableValue(
   value: string | null | undefined,
@@ -375,11 +390,14 @@ export function formatCopyableValue(
   if (!full) {
     return { display: FALLBACK_ADDRESS, full: "", ariaLabel: "Nothing to copy" };
   }
-  const display = formatAddress(full, {
+  const formatOptions = {
     startChars: options.startChars ?? 6,
     endChars: options.endChars ?? 4,
     separator: options.separator ?? "…",
-  });
+  };
+  const display = isTransactionHash(full)
+    ? truncateHash(full, formatOptions)
+    : formatAddress(full, formatOptions);
   const label = options.label ?? "value";
   return { display, full, ariaLabel: `Copy ${label} ${display}` };
 }

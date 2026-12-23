@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 
 export type RestartFlowDecision = "resume" | "restart" | "dismiss";
 
+/** A resumable flow snapshot with an epoch-millisecond update timestamp. */
 export interface FlowState {
   flowId: string;
   currentStepId: string;
@@ -11,6 +12,7 @@ export interface FlowState {
 
 const STORAGE_PREFIX = "stellarcade:restart-flow:";
 const DEFAULT_MAX_AGE_MS = 30 * 60 * 1000;
+const defaultNow = (): number => Date.now();
 
 const safeStorage = (): Storage | null => {
   if (typeof window === "undefined") return null;
@@ -21,24 +23,52 @@ const safeStorage = (): Storage | null => {
   }
 };
 
-const readFlow = (flowId: string): FlowState | null => {
+const readFlow = (flowId: string, currentTime: number): FlowState | null => {
   const storage = safeStorage();
   if (!storage) return null;
+
+  const key = `${STORAGE_PREFIX}${flowId}`;
+  let raw: string | null;
   try {
-    const raw = storage.getItem(`${STORAGE_PREFIX}${flowId}`);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as FlowState;
-    if (
-      typeof parsed.flowId !== "string" ||
-      typeof parsed.currentStepId !== "string" ||
-      typeof parsed.updatedAt !== "number"
-    ) {
-      return null;
-    }
-    return parsed;
+    raw = storage.getItem(key);
   } catch {
     return null;
   }
+  if (!raw) return null;
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    clearFlow(flowId);
+    return null;
+  }
+
+  if (
+    typeof parsed !== "object" ||
+    parsed === null ||
+    Array.isArray(parsed)
+  ) {
+    clearFlow(flowId);
+    return null;
+  }
+
+  const candidate = parsed as Partial<FlowState>;
+  if (
+    candidate.flowId !== flowId ||
+    typeof candidate.currentStepId !== "string" ||
+    candidate.currentStepId.trim().length === 0 ||
+    typeof candidate.updatedAt !== "number" ||
+    !Number.isFinite(candidate.updatedAt) ||
+    candidate.updatedAt < 0 ||
+    candidate.updatedAt > currentTime ||
+    (candidate.label !== undefined && typeof candidate.label !== "string")
+  ) {
+    clearFlow(flowId);
+    return null;
+  }
+
+  return candidate as FlowState;
 };
 
 const writeFlow = (state: FlowState): void => {
@@ -62,8 +92,11 @@ const clearFlow = (flowId: string): void => {
 };
 
 export interface UseRestartFlowOptions {
+  /** Stable identifier used to key and verify the stored flow. */
   flowId: string;
+  /** Stable clock callback in epoch milliseconds; it must return a finite non-negative value. */
   now?: () => number;
+  /** Maximum accepted progress age in milliseconds; must be finite and non-negative. */
   maxAgeMs?: number;
 }
 
@@ -75,22 +108,40 @@ export interface UseRestartFlowReturn {
   resolve: (decision: RestartFlowDecision) => void;
 }
 
+/**
+ * Restores matching, unexpired session progress. Malformed, mismatched,
+ * future-dated, or expired records are discarded; invalid clock/age options
+ * and unavailable session storage result in no resumable state.
+ */
 export function useRestartFlow(
   options: UseRestartFlowOptions
 ): UseRestartFlowReturn {
-  const { flowId, now = () => Date.now(), maxAgeMs = DEFAULT_MAX_AGE_MS } =
+  const { flowId, now = defaultNow, maxAgeMs = DEFAULT_MAX_AGE_MS } =
     options;
 
   const [persistedState, setPersistedState] = useState<FlowState | null>(null);
   const [resolved, setResolved] = useState(false);
 
   useEffect(() => {
-    const stored = readFlow(flowId);
+    if (!Number.isFinite(maxAgeMs) || maxAgeMs < 0) {
+      setPersistedState(null);
+      setResolved(false);
+      return;
+    }
+
+    const currentTime = now();
+    if (!Number.isFinite(currentTime) || currentTime < 0) {
+      setPersistedState(null);
+      setResolved(false);
+      return;
+    }
+
+    const stored = readFlow(flowId, currentTime);
     if (!stored) {
       setPersistedState(null);
       return;
     }
-    if (now() - stored.updatedAt > maxAgeMs) {
+    if (currentTime - stored.updatedAt > maxAgeMs) {
       clearFlow(flowId);
       setPersistedState(null);
       return;

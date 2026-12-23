@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
+import { StrKey } from '@stellar/stellar-sdk';
 import {
   getRecentAccounts,
   recordAccountUsage,
@@ -6,8 +7,9 @@ import {
   clearRecentAccounts,
 } from './account-memory-service';
 
-const VALID_A = 'GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF';
-const VALID_B = 'GAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQDZ7H';
+const testAddress = (fill: number) => StrKey.encodeEd25519PublicKey(Buffer.alloc(32, fill));
+const VALID_A = testAddress(0);
+const VALID_B = testAddress(1);
 
 function seed(raw: unknown) {
   localStorage.setItem('stc_recent_accounts_v1', JSON.stringify(raw));
@@ -31,6 +33,7 @@ describe('account-memory-service', () => {
       1,
       'bad',
       { address: 'not-a-key', lastUsedAt: 1 },
+      { address: VALID_A.slice(0, -1) + 'A', lastUsedAt: 5 },
       { address: VALID_A, lastUsedAt: 'yesterday' },
       { address: VALID_A, lastUsedAt: Number.NaN },
       { address: VALID_B, lastUsedAt: 10, label: '  Bob  ', providerName: 42 },
@@ -45,10 +48,10 @@ describe('account-memory-service', () => {
       { address: VALID_A, lastUsedAt: 10, label: 'old' },
       { address: VALID_B, lastUsedAt: 20 },
       { address: VALID_A, lastUsedAt: 30, label: 'new' },
-      { address: 'GABAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEJXA', lastUsedAt: 1 },
-      { address: 'GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC', lastUsedAt: 2 },
-      { address: 'GACAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAJJHP', lastUsedAt: 3 },
-      { address: 'GACQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKG7N', lastUsedAt: 4 },
+      { address: testAddress(2), lastUsedAt: 1 },
+      { address: testAddress(3), lastUsedAt: 2 },
+      { address: testAddress(4), lastUsedAt: 3 },
+      { address: testAddress(5), lastUsedAt: 4 },
     ]);
     const result = getRecentAccounts();
     expect(result).toHaveLength(5);
@@ -58,6 +61,7 @@ describe('account-memory-service', () => {
 
   it('ignores invalid recordAccountUsage input', () => {
     recordAccountUsage({ address: 'bad' } as never);
+    recordAccountUsage(null as never);
     expect(getRecentAccounts()).toEqual([]);
   });
 

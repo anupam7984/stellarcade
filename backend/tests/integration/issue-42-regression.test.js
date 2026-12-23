@@ -27,12 +27,12 @@ describe('issue-42 audit payload hashing', () => {
   });
 
   test('hashes explicitly supplied falsy payloads', async () => {
-    const cases = [false, 0, ''];
+    const cases = [false, 0, '', undefined];
     for (const payload of cases) {
       mockInsert.mockClear();
       await audit.log({ actor: 'u1', action: 'wallet.deposit', target: 'u1', payload });
       const entry = mockInsert.mock.calls[0][0];
-      expect(entry.payload_hash).toBe(audit.hashPayload(payload));
+      expect(entry.payload_hash).toBe(audit.hashPayload(payload === undefined ? null : payload));
     }
   });
 

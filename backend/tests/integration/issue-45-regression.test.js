@@ -26,7 +26,10 @@ jest.mock('../../src/config/redis', () => ({
 
 jest.mock('../../src/config/stellar', () => ({
   server: { root: jest.fn().mockResolvedValue({}) },
-  rpc: { getHealth: jest.fn().mockResolvedValue({}), getLatestLedger: jest.fn().mockResolvedValue({}) },
+  rpc: {
+    getHealth: jest.fn().mockResolvedValue({}),
+    getLatestLedger: jest.fn().mockResolvedValue({}),
+  },
 }));
 
 jest.mock('../../src/services/soroban.service', () => ({
@@ -35,6 +38,7 @@ jest.mock('../../src/services/soroban.service', () => ({
 
 const audit = require('../../src/services/audit.service');
 const healthService = require('../../src/services/health.service');
+const logger = require('../../src/utils/logger');
 
 describe('issue-45 audit write durability metrics', () => {
   beforeEach(() => {
@@ -56,7 +60,7 @@ describe('issue-45 audit write durability metrics', () => {
     const metrics = audit.getWriteMetrics();
     expect(metrics.failuresTotal).toBe(1);
     expect(metrics.lastFailureAt).toEqual(expect.any(String));
-    expect(metrics.lastFailureMessage).toContain('DB down');
+    expect(metrics.lastFailureMessage).toBe('audit write failed');
   });
 
   test('recovery succeeds and metrics retain last failure without blocking writes', async () => {
@@ -85,11 +89,20 @@ describe('issue-45 audit write durability metrics', () => {
     });
 
     mockInsert.mockReturnValueOnce({
-      returning: jest.fn().mockRejectedValue(new Error('db outage')),
+      returning: jest
+        .fn()
+        .mockRejectedValue(
+          new Error('db outage: password=private-secret, query bindings=private-value')
+        ),
     });
     await audit.log({ actor: 'user-1', action: 'wallet.deposit', target: 'user-1' });
     const resultAfter = await healthService.deepHealthCheck({ timeoutMs: 50 });
     expect(resultAfter.audit.writeFailures.failuresTotal).toBe(1);
-    expect(resultAfter.audit.writeFailures.lastFailureMessage).toBe('db outage');
+    expect(resultAfter.audit.writeFailures.lastFailureMessage).toBe('audit write failed');
+    expect(JSON.stringify(resultAfter.audit)).not.toContain('private-secret');
+    expect(JSON.stringify(resultAfter.audit)).not.toContain('private-value');
+    expect(JSON.stringify(logger.error.mock.calls)).not.toContain('private-secret');
+    expect(JSON.stringify(logger.error.mock.calls)).not.toContain('private-value');
+    expect(logger.error.mock.calls.flat().every((arg) => typeof arg === 'string')).toBe(true);
   });
 });

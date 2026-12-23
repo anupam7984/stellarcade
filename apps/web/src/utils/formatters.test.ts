@@ -14,6 +14,8 @@ import {
   formatNumberSummary,
   formatPercentage,
   formatTokenAmount,
+  formatCopyableValue,
+  truncateHash,
 } from "./formatters";
 
 describe("formatAmount", () => {
@@ -160,6 +162,37 @@ describe("formatAddress", () => {
     const a = formatAddress(validAddress);
     const b = formatAddress(validAddress);
     expect(a).toBe(b);
+  });
+});
+
+describe("truncateHash", () => {
+  const lowercaseHash = "abcdef0123456789".repeat(4);
+  const uppercaseHash = lowercaseHash.toUpperCase();
+
+  it("truncates a 64-character lowercase hexadecimal hash", () => {
+    expect(truncateHash(lowercaseHash)).toBe(
+      `${lowercaseHash.slice(0, 8)}...${lowercaseHash.slice(-8)}`,
+    );
+  });
+
+  it("accepts uppercase hashes and preserves their case", () => {
+    expect(truncateHash(uppercaseHash)).toBe(
+      `${uppercaseHash.slice(0, 8)}...${uppercaseHash.slice(-8)}`,
+    );
+  });
+
+  it("returns the fallback for invalid length or non-hexadecimal input", () => {
+    expect(truncateHash(lowercaseHash.slice(1))).toBe(FALLBACK_ADDRESS);
+    expect(truncateHash(`${lowercaseHash}0`)).toBe(FALLBACK_ADDRESS);
+    expect(truncateHash(`${lowercaseHash.slice(0, -1)}g`)).toBe(FALLBACK_ADDRESS);
+  });
+
+  it("keeps the complete hash available for copying", () => {
+    expect(formatCopyableValue(lowercaseHash)).toEqual({
+      display: `${lowercaseHash.slice(0, 6)}…${lowercaseHash.slice(-4)}`,
+      full: lowercaseHash,
+      ariaLabel: `Copy value ${lowercaseHash.slice(0, 6)}…${lowercaseHash.slice(-4)}`,
+    });
   });
 });
 

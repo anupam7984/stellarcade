@@ -159,6 +159,19 @@ If no version is specified, the API defaults to `v1`.
 
 See [API Documentation](../docs/API_DOCUMENTATION.md) for complete endpoint reference.
 
+### Tournament listing pagination
+
+`GET /api/tournaments` returns at most 20 tournaments by default, ordered by
+`created_at` descending and then `id` descending. Use `?limit=N` to request
+between 1 and 100 items. When another page exists, the response includes an
+`X-Next-Cursor` header; pass its value as `?cursor=...` to fetch that page.
+Omitting `cursor` starts at the newest tournament, and the header is absent on
+the final page. A missing `limit` uses 20; a non-integer, zero, negative, or
+greater-than-100 limit, or a malformed cursor, returns HTTP 400 with
+`INVALID_TOURNAMENT_LIMIT` or `INVALID_TOURNAMENT_CURSOR`. The response body
+remains an array, but is now bounded; clients that previously expected the
+entire catalog must follow the cursor until the header is absent.
+
 ### Webhook replay protection
 
 Webhook requests carry `x-webhook-signature: t=<unix-seconds>,v1=<hex-hmac>`.
@@ -209,7 +222,29 @@ same as `null` for hashing.
 Audit writes remain non-blocking. Write failures increment bounded in-memory
 health metrics (`failuresTotal`, `lastFailureAt`, `lastFailureMessage`) exposed
 in deep health under `audit.writeFailures`. The last failure message is
-truncated/sanitized and does not include metadata payload contents.
+a fixed safe summary ("audit write failed"); raw driver exception text,
+query bindings and metadata are never logged by the audit write path or
+exposed in the health response.
+
+### Contract WASM artifact validation
+
+The deployment utility resolves the repository root relative to its own source,
+so artifact checks do not depend on the process working directory. It expects
+Soroban builds at
+`contracts/target/wasm32v1-none/release/`, with Cargo package output names:
+`stellarcade_prize_pool.wasm`, `stellarcade_random_generator.wasm`, and
+`stellarcade_coin_flip.wasm`. The default aliases `prize_pool`, `rng`, and
+`coin_flip` map to those package names. Other valid lowercase package names are
+converted from hyphens to underscores for the `.wasm` filename.
+
+`checkArtifacts` requires a non-empty array of lowercase alphanumeric names
+separated by single hyphens or underscores. A non-array or invalid name throws
+`TypeError`; an empty array throws `RangeError`. Each result has a
+`status` of `present`, `wrong_target`, or `missing`. Artifacts found only in a
+legacy `wasm32-unknown-unknown` directory do not pass validation and include
+`wrongTargetPath`; rebuild them for `wasm32v1-none`. Validation report summaries
+list absent artifacts in `missingArtifacts` and legacy-target artifacts
+separately in `wrongTargetArtifacts`.
 
 ## 🐳 Docker
 

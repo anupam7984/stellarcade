@@ -1,10 +1,16 @@
 import { useEffect, useRef } from "react";
 
 export interface UseDynamicWarningFocusOptions {
+  /** Restore previous focus on deactivation or unmount. Defaults to true. */
   restoreOnUnmount?: boolean;
+  /** Called after activation focus; callback changes do not retrigger it. */
   onFocusMoved?: (target: HTMLElement) => void;
 }
 
+/**
+ * Focuses the warning on activation and restores the previous focus on
+ * deactivation or unmount. The latest callback is called only on activation.
+ */
 export function useDynamicWarningFocus<T extends HTMLElement>(
   active: boolean,
   options: UseDynamicWarningFocusOptions = {}
@@ -12,6 +18,11 @@ export function useDynamicWarningFocus<T extends HTMLElement>(
   const ref = useRef<T>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const { restoreOnUnmount = true, onFocusMoved } = options;
+  const onFocusMovedRef = useRef(onFocusMoved);
+
+  useEffect(() => {
+    onFocusMovedRef.current = onFocusMoved;
+  }, [onFocusMoved]);
 
   useEffect(() => {
     if (!active) {
@@ -35,7 +46,7 @@ export function useDynamicWarningFocus<T extends HTMLElement>(
     } catch {
       node.focus();
     }
-    onFocusMoved?.(node);
+    onFocusMovedRef.current?.(node);
 
     return () => {
       if (!hadExplicitTabIndex) {
@@ -53,7 +64,7 @@ export function useDynamicWarningFocus<T extends HTMLElement>(
         }
       }
     };
-  }, [active, onFocusMoved, restoreOnUnmount]);
+  }, [active, restoreOnUnmount]);
 
   return ref;
 }

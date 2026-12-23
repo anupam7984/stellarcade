@@ -20,6 +20,25 @@ const correlate = winston.format((info) => {
   return info;
 });
 
+const transports = [
+  new winston.transports.Console({
+    format: winston.format.combine(
+      winston.format.colorize(),
+      winston.format.printf(({ timestamp, level, message, correlationId }) => {
+        const idPrefix = correlationId ? ` [${correlationId}]` : '';
+        return `${timestamp} ${level}:${idPrefix} ${message}`;
+      })
+    ),
+  }),
+];
+
+if (process.env.NODE_ENV !== 'test') {
+  transports.push(
+    new winston.transports.File({ filename: path.join(logDir, 'error.log'), level: 'error' }),
+    new winston.transports.File({ filename: path.join(logDir, 'combined.log') })
+  );
+}
+
 const logger = winston.createLogger({
   level: process.env.LOG_LEVEL || 'info',
   format: winston.format.combine(
@@ -27,19 +46,7 @@ const logger = winston.createLogger({
     correlate(), // Injects the IDs into metadata
     winston.format.json()
   ),
-  transports: [
-    new winston.transports.Console({
-      format: winston.format.combine(
-        winston.format.colorize(),
-        winston.format.printf(({ timestamp, level, message, correlationId }) => {
-          const idPrefix = correlationId ? ` [${correlationId}]` : '';
-          return `${timestamp} ${level}:${idPrefix} ${message}`;
-        })
-      ),
-    }),
-    new winston.transports.File({ filename: path.join(logDir, 'error.log'), level: 'error' }),
-    new winston.transports.File({ filename: path.join(logDir, 'combined.log') }),
-  ],
+  transports,
 });
 
 const INGESTION_SAFE_KEYS = new Set([
