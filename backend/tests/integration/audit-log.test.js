@@ -131,9 +131,11 @@ describe('Audit Log Service', () => {
       );
     });
 
-    test('logs error message when audit write fails', async () => {
+    test('logs a safe summary without raw errors when audit write fails', async () => {
       mockInsert.mockReturnValue({
-        returning: jest.fn().mockRejectedValue(new Error('Connection refused')),
+        returning: jest
+          .fn()
+          .mockRejectedValue(new Error('Connection refused: password=not-for-logs')),
       });
 
       await audit.log({
@@ -143,7 +145,11 @@ describe('Audit Log Service', () => {
         outcome: 'success',
       });
 
-      expect(logger.error).toHaveBeenCalledWith(expect.stringContaining('Connection refused'));
+      expect(logger.error).toHaveBeenCalledWith(
+        expect.stringContaining('Failed to write audit log')
+      );
+      expect(logger.error.mock.calls.flat().every((arg) => typeof arg === 'string')).toBe(true);
+      expect(JSON.stringify(logger.error.mock.calls)).not.toContain('not-for-logs');
     });
   });
 
