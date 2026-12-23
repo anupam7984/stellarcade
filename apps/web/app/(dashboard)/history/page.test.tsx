@@ -158,3 +158,30 @@ describe("HistoryPage game labels", () => {
     expect(screen.queryByText("Coin Flip")).not.toBeInTheDocument();
   });
 });
+
+describe("HistoryPage amount display", () => {
+  it("does not present a partial total as net or replace a missing amount with zero", () => {
+    rounds.items = [
+      makeRound({ id: "61", wagerXlm: null, payoutXlm: 0 }),
+      makeRound({ id: "62", wagerXlm: 5, payoutXlm: 8 }),
+    ];
+
+    render(<HistoryPage />);
+
+    expect(screen.getByText("Net unavailable: incomplete or invalid amounts")).toBeInTheDocument();
+    expect(screen.queryByText("+3 XLM")).not.toBeInTheDocument();
+    const row = screen.getByText("ID: 61").closest("tr");
+    expect(row).not.toBeNull();
+    expect(within(row!).getByText("—")).toBeInTheDocument();
+    expect(within(row!).getByText("0 XLM")).toBeInTheDocument();
+  });
+
+  it("shows a genuine zero net when all loaded amounts are known", () => {
+    rounds.items = [makeRound({ id: "63", wagerXlm: 0, payoutXlm: 0 })];
+
+    render(<HistoryPage />);
+
+    expect(screen.getByText("+0 XLM")).toBeInTheDocument();
+    expect(screen.getByText("Payout minus wagers for loaded rounds")).toBeInTheDocument();
+  });
+});

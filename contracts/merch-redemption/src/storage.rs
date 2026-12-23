@@ -13,7 +13,6 @@ pub fn get_claim_window(env: &Env, item_id: &Symbol) -> Option<ClaimWindowState>
     result
 }
 
-#[cfg(test)]
 pub fn set_claim_window(env: &Env, item_id: &Symbol, state: &ClaimWindowState) {
     let key = DataKey::ClaimWindow(item_id.clone());
     env.storage().persistent().set(&key, state);

@@ -52,7 +52,12 @@ export default function HistoryPage() {
   const settled = rounds.length;
   const hasRounds = settled > 0;
   const wins = rounds.filter((m) => m.outcome === "WIN").length;
-  const netXlm = rounds.reduce((sum, m) => sum + m.payoutXlm - m.wagerXlm, 0);
+  // A net result is only meaningful when every loaded row has both amounts.
+  const net = rounds.reduce<number | null>((sum, round) => {
+    if (sum === null || round.wagerXlm === null || round.payoutXlm === null) return null;
+    const next = sum + (round.payoutXlm - round.wagerXlm);
+    return Number.isFinite(next) ? next : null;
+  }, 0);
 
   return (
     <motion.div
@@ -91,10 +96,16 @@ export default function HistoryPage() {
         />
         <StatTile
           label="Net result"
-          value={`${netXlm >= 0 ? "+" : ""}${netXlm} XLM`}
-          empty={!hasRounds}
-          trend={netXlm > 0 ? "up" : netXlm < 0 ? "down" : "flat"}
-          caption={hasRounds ? "Payout minus wagers" : "Nothing wagered yet"}
+          value={net === null ? "" : `${net >= 0 ? "+" : ""}${net} XLM`}
+          empty={!hasRounds || net === null}
+          trend={net === null || net === 0 ? "flat" : net > 0 ? "up" : "down"}
+          caption={
+            !hasRounds
+              ? "Nothing wagered yet"
+              : net === null
+                ? "Net unavailable: incomplete or invalid amounts"
+                : "Payout minus wagers for loaded rounds"
+          }
         />
       </div>
 
@@ -165,7 +176,7 @@ export default function HistoryPage() {
                         </div>
                       </td>
                       <td className="px-5 py-3.5 text-right font-mono font-semibold tabular-nums text-foreground">
-                        {m.wagerXlm} XLM
+                        {m.wagerXlm === null ? "—" : `${m.wagerXlm} XLM`}
                       </td>
                       <td className="px-5 py-3.5">
                         <span
@@ -185,7 +196,11 @@ export default function HistoryPage() {
                           isWin ? "text-emerald-400" : "text-muted-foreground",
                         )}
                       >
-                        {m.payoutXlm > 0 ? `+${m.payoutXlm} XLM` : "0 XLM"}
+                        {m.payoutXlm === null
+                          ? "—"
+                          : m.payoutXlm > 0
+                            ? `+${m.payoutXlm} XLM`
+                            : "0 XLM"}
                       </td>
                       <td className="px-5 py-3.5 text-muted-foreground">
                         {m.settledAt === null

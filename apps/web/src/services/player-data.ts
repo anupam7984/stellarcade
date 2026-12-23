@@ -16,8 +16,10 @@ export interface SettledRound {
   id: string;
   game: string;
   gameType: "coinflip" | "dice" | "gauntlet" | "unknown";
-  wagerXlm: number;
-  payoutXlm: number;
+  /** XLM wagered; `null` when the DTO amount is missing or malformed (see `parseAmountXlm`). */
+  wagerXlm: number | null;
+  /** XLM paid out; `null` when the DTO amount is missing or malformed (see `parseAmountXlm`). */
+  payoutXlm: number | null;
   outcome: "WIN" | "LOSS";
   /** Epoch ms of settlement, or null when the backend supplied no usable time. */
   settledAt: number | null;
@@ -215,33 +217,77 @@ export function mapQuests(dtos?: QuestProgressDto[] | null): Quest[] {
   });
 }
 
-/** Maps a single backend recent-game DTO into a SettledRound record. */
-function mapRecentGame(dto: RecentGameItem): SettledRound {
-  const { gameType, game: gameName } = resolveGameIdentity(dto.game_type);
+/**
+ * Parses an XLM amount out of a backend DTO field.
+ *
+ * Explicit outcomes:
+ * - finite number `>= 0` → the value (boundary: `0` is valid)
+ * - numeric string parsing to a finite `>= 0` number → that value
+ * - missing (`undefined`/`null`/empty string), `NaN`, `±Infinity`,
+ *   negative, or non-numeric → `null`
+ *
+ * `null` means "malformed or missing"; it is never coerced to `0`.
+ */
+export function parseAmountXlm(raw: unknown): number | null {
+  if (typeof raw === "number") {
+    return Number.isFinite(raw) && raw >= 0 ? raw : null;
+  }
+  if (typeof raw === "string") {
+    const trimmed = raw.trim();
+    if (trimmed === "") return null;
+    const value = Number(trimmed);
+    return Number.isFinite(value) && value >= 0 ? value : null;
+  }
+  return null;
+}
 
-  const isWin =
-    String(dto.result || "").toLowerCase() === "win" ||
-    (Number(dto.payout || 0) > 0 && String(dto.status || "") === "resolved");
+/**
+ * Maps raw recent-game DTOs into settled history rows.
+ *
+ * Only terminal supported results enter settled history: a row must have
+ * `status` of `"resolved"` and a `result` of `"win"` or `"loss"`
+ * (case-insensitive). Pending, refunded, unknown or missing statuses — and
+ * resolved rows without a supported result — are dropped, so they can never
+ * increase losses or settled totals.
+ *
+ * Amounts go through `parseAmountXlm`; malformed or missing amounts are
+ * exposed as `null` instead of a fabricated zero wager or payout.
+ */
+export function mapSettledRounds(dtos: RecentGameItem[]): SettledRound[] {
+  const mapped: SettledRound[] = [];
 
-  return {
-    id: String(dto.chain_game_id || dto.id || ""),
-    game: gameName,
-    gameType,
-    wagerXlm: Number(dto.bet_amount || 0),
-    payoutXlm: Number(dto.payout || 0),
-    outcome: isWin ? "WIN" : "LOSS",
-    settledAt: parseSettledAt(dto.resolved_at) ?? parseSettledAt(dto.created_at),
-    serverSeed: readProofText(dto.server_seed),
-    commitHash: readProofText(dto.commit_hash),
-    clientSeed: readProofText(dto.client_seed),
-    nonce: readProofInteger(dto.nonce, 0),
-    rangeSize: readProofInteger(dto.range_size, 1),
-  };
+  for (const dto of dtos) {
+    const status = String(dto.status ?? "").toLowerCase();
+    const result = String(dto.result ?? "").toLowerCase();
+    if (status !== "resolved" || (result !== "win" && result !== "loss")) {
+      continue;
+    }
+
+    const { gameType, game: gameName } = resolveGameIdentity(dto.game_type);
+
+    mapped.push({
+      id: String(dto.chain_game_id || dto.id || ""),
+      game: gameName,
+      gameType,
+      wagerXlm: parseAmountXlm(dto.bet_amount),
+      payoutXlm: parseAmountXlm(dto.payout),
+      outcome: result === "win" ? "WIN" : "LOSS",
+      settledAt: parseSettledAt(dto.resolved_at) ?? parseSettledAt(dto.created_at),
+      serverSeed: readProofText(dto.server_seed),
+      commitHash: readProofText(dto.commit_hash),
+      clientSeed: readProofText(dto.client_seed),
+      nonce: readProofInteger(dto.nonce, 0),
+      rangeSize: readProofInteger(dto.range_size, 1),
+    });
+  }
+
+  return mapped;
 }
 
 /**
  * Rounds this wallet has settled.
  * Loads the connected wallet's settled rounds from GET /api/games/recent?player=.
+ * Only terminal resolved win/loss rows are kept (see `mapSettledRounds`).
  *
  * Pagination is cursor-based: the first page requests fifty rows, and
  * `loadMore` fetches the next page with the backend cursor and appends rows
@@ -326,7 +372,7 @@ export function useSettledRounds(
       .then((result) => {
         if (!active || seq !== seqRef.current) return;
         if (result.success) {
-          setItems((result.data.items || []).map(mapRecentGame));
+          setItems(mapSettledRounds(result.data.items || []));
           setOwner(player);
           const cursor = result.data.pagination?.nextCursor || null;
           setNextCursor(cursor);
@@ -372,8 +418,7 @@ export function useSettledRounds(
         if (result.success) {
           setItems((prev) => {
             const seen = new Set(prev.map((row) => row.id));
-            const next = (result.data.items || [])
-              .map(mapRecentGame)
+            const next = mapSettledRounds(result.data.items || [])
               .filter((row) => {
                 if (seen.has(row.id)) return false;
                 seen.add(row.id);

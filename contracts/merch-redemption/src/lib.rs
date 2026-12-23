@@ -8,7 +8,7 @@ mod test;
 
 use soroban_sdk::{contract, contracterror, contractimpl, contracttype, Address, Env, Symbol};
 
-use crate::storage::get_claim_window;
+use crate::storage::{get_claim_window, set_claim_window};
 pub use types::{ClaimWindowSnapshot, ClaimWindowState, StockPressure, StockPressureLevel};
 
 const BUMP_AMOUNT: u32 = 518_400;
@@ -26,6 +26,18 @@ pub enum DataKey {
 #[repr(u32)]
 pub enum Error {
     AlreadyInitialized = 1,
+    /// Caller is not the stored admin (or no admin is stored yet).
+    NotAuthorized = 2,
+    /// `end_time` is nonzero and earlier than `start_time`, or stock is zero.
+    InvalidWindow = 3,
+    /// No claim window is configured for this item.
+    NotConfigured = 4,
+    /// Ledger timestamp is outside the configured claim window.
+    ClaimWindowClosed = 5,
+    /// Requested quantity exceeds the remaining stock.
+    InsufficientStock = 6,
+    /// Claim quantity must be at least 1.
+    InvalidQuantity = 7,
 }
 
 #[contract]
@@ -127,5 +139,77 @@ impl MerchRedemption {
             pressure_bps,
             pressure_level,
         }
+    }
+
+    /// Configures the stock and claim window for one merch item. `admin` must be
+    /// the address stored by `init` and must authorize the call; an uninitialized
+    /// contract rejects everyone. Reconfiguring an item resets its claimed counter.
+    /// `total_available` is an on-chain stock counter only — it is not an off-chain
+    /// delivery or fulfillment guarantee. Errors: `NotAuthorized` when the caller is
+    /// not the stored admin, `InvalidWindow` when `end_time` is nonzero and earlier
+    /// than `start_time`, or when `total_available` is zero.
+    pub fn configure_claim_window(
+        env: Env,
+        admin: Address,
+        item_id: Symbol,
+        start_time: u64,
+        end_time: u64,
+        total_available: u32,
+    ) -> Result<ClaimWindowState, Error> {
+        admin.require_auth();
+        let stored_admin: Address = env
+            .storage()
+            .instance()
+            .get(&DataKey::Admin)
+            .ok_or(Error::NotAuthorized)?;
+        if stored_admin != admin {
+            return Err(Error::NotAuthorized);
+        }
+        if total_available == 0 || (end_time != 0 && end_time < start_time) {
+            return Err(Error::InvalidWindow);
+        }
+
+        let state = ClaimWindowState {
+            start_time,
+            end_time,
+            total_available,
+            claimed_count: 0,
+        };
+        set_claim_window(&env, &item_id, &state);
+        Ok(state)
+    }
+
+    /// Records a claim of `quantity` units against `item_id`'s stock for `claimer`,
+    /// who must authorize the call. Stock, quantity and time boundaries are enforced
+    /// with an atomic counter: the claim fails with `NotConfigured`, `InvalidQuantity`,
+    /// `ClaimWindowClosed` or `InsufficientStock` and leaves stock untouched.
+    /// Recording a claim is an on-chain reservation only — it is not an off-chain
+    /// delivery or fulfillment guarantee.
+    pub fn record_claim(
+        env: Env,
+        claimer: Address,
+        item_id: Symbol,
+        quantity: u32,
+    ) -> Result<ClaimWindowState, Error> {
+        claimer.require_auth();
+        if quantity == 0 {
+            return Err(Error::InvalidQuantity);
+        }
+
+        let mut state = get_claim_window(&env, &item_id).ok_or(Error::NotConfigured)?;
+        let now = env.ledger().timestamp();
+        if now < state.start_time || (state.end_time != 0 && now > state.end_time) {
+            return Err(Error::ClaimWindowClosed);
+        }
+        let remaining = state.total_available.saturating_sub(state.claimed_count);
+        if quantity > remaining {
+            return Err(Error::InsufficientStock);
+        }
+        state.claimed_count = state
+            .claimed_count
+            .checked_add(quantity)
+            .ok_or(Error::InsufficientStock)?;
+        set_claim_window(&env, &item_id, &state);
+        Ok(state)
     }
 }

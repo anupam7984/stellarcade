@@ -15,7 +15,9 @@ pub enum StockPressureLevel {
 pub struct ClaimWindowState {
     pub start_time: u64,
     pub end_time: u64,
+    /// On-chain stock reservation counter; not an off-chain delivery guarantee.
     pub total_available: u32,
+    /// Units claimed so far, incremented atomically by `record_claim`.
     pub claimed_count: u32,
 }
 

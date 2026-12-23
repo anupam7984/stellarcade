@@ -44,7 +44,7 @@ result whenever membership or test attributes change;
 | `achievement-badge` | member | 24 |
 | `achievements` | member | 9 |
 | `affiliate-ledger` | member | 6 |
-| `ai-generated-game` | member | 5 |
+| `ai-generated-game` | member | 8 |
 | `anti-cheat-bounties` | member | 19 |
 | `arena-ladder` | member | 13 |
 | `arena-passes` | member | 7 |
@@ -61,7 +61,7 @@ result whenever membership or test attributes change;
 | `challenge-ladder` | member | 7 |
 | `clan-seasons` | member | 11 |
 | `coin-flip` | member | 44 |
-| `color-prediction` | member | 28 |
+| `color-prediction` | member | 29 |
 | `combo-rewards` | member | 6 |
 | `comprehensive-test-suite` | member | 8 |
 | `contract-address-registry` | member | 26 |
@@ -99,7 +99,7 @@ result whenever membership or test attributes change;
 | `fee-management` | member | 26 |
 | `fee-shield` | member | 4 |
 | `gas-optimization-analysis` | member | 2 |
-| `governance` | member | 29 |
+| `governance` | member | 30 |
 | `governance-token` | member | 13 |
 | `grant-ledger` | member | 9 |
 | `guild-progress` | excluded | 17 |
@@ -117,14 +117,14 @@ result whenever membership or test attributes change;
 | `loot-rotation` | member | 9 |
 | `map-voting` | excluded | 8 |
 | `matchmaking-queue` | member | 13 |
-| `merch-redemption` | member | 5 |
+| `merch-redemption` | member | 10 |
 | `minesweeper-escrow` | member | 8 |
 | `mission-checkins` | member | 9 |
 | `mission-ledger` | excluded | 12 |
 | `mission-pass` | member | 8 |
 | `multiplayer-room` | member | 11 |
 | `nft-reward` | member | 8 |
-| `number-guess` | member | 24 |
+| `number-guess` | member | 26 |
 | `oracle-integration` | member | 27 |
 | `pattern-puzzle` | member | 15 |
 | `penalty-slashing` | member | 6 |
@@ -157,7 +157,7 @@ result whenever membership or test attributes change;
 | `reward-vesting` | member | 20 |
 | `rock-paper-scissors` | member | 14 |
 | `round-finalizer` | member | 6 |
-| `round-vouchers` | member | 3 |
+| `round-vouchers` | member | 5 |
 | `season-rewards-vault` | member | 12 |
 | `session-nonce-manager` | member | 14 |
 | `settlement-queue` | member | 18 |
@@ -191,7 +191,7 @@ result whenever membership or test attributes change;
 | `vote-escrow` | member | 7 |
 | `voucher-escrow` | member | 4 |
 | `voucher-minter` | member | 9 |
-| `wallet-claims-v2` | member | 3 |
+| `wallet-claims-v2` | member | 6 |
 | `wallet-reserves` | member | 14 |
 | `wordle-clone` | member | 25 |
 

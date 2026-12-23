@@ -3,7 +3,8 @@
  * Testnet smoke test: plays one real coin-flip round end to end.
  *
  *   node scripts/smoke/coin-flip-round.mjs \
- *     [--deployment deployments/testnet.json] [--api-url https://.../api] [--timeout 180]
+ *     [--deployment deployments/testnet.json] [--api-url https://.../api] [--timeout 180] \
+ *     [--queue-timeout 120] [--backend-timeout 300]
  *
  * Every step prints PASS/FAIL; the script exits non-zero on the first failure.
  * The only key it uses is a throwaway player keypair it creates and funds with
@@ -38,6 +39,10 @@ const { values: args } = parseArgs({
     "api-url": { type: "string", default: process.env.SMOKE_API_URL ?? "" },
     timeout: { type: "string", default: "180" },
     "queue-timeout": { type: "string", default: "120" },
+    // The backend runs on a sleeping free-tier host: the first request wakes
+    // it, and a cold start can take several minutes. Give that wake its own
+    // budget instead of sharing the tighter RNG queue timeout.
+    "backend-timeout": { type: "string", default: "300" },
   },
 });
 
@@ -144,6 +149,7 @@ const readSource = Keypair.random();
 
 const timeoutSeconds = Number(args.timeout);
 const queueTimeoutSeconds = Number(args["queue-timeout"]);
+const backendTimeoutSeconds = Number(args["backend-timeout"]);
 const apiUrl = args["api-url"].replace(/\/+$/, "");
 
 deployment = await step("Load deployment manifest", () => {
@@ -197,10 +203,11 @@ const balanceBefore = await step("Record starting XLM balance", async () => {
 
 // The oracle worker runs inside the backend service. On a sleeping host the
 // first API call is what wakes it, so reach the health endpoint before
-// requiring the RNG queue it maintains.
-await step(`Backend API is reachable within ${queueTimeoutSeconds}s`, async () => {
+// requiring the RNG queue it maintains. A cold Render instance can take
+// minutes to boot, hence the dedicated (longer) backend timeout.
+await step(`Backend API is reachable within ${backendTimeoutSeconds}s`, async () => {
   if (!apiUrl) return "skipped (no --api-url)";
-  const deadline = Date.now() + queueTimeoutSeconds * 1_000;
+  const deadline = Date.now() + backendTimeoutSeconds * 1_000;
   let last = "no response";
   while (Date.now() < deadline) {
     try {
