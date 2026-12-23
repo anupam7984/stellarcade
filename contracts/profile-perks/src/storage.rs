@@ -20,12 +20,10 @@ pub fn get_user_state(env: &Env, user: &Address) -> Option<UserPerkState> {
     state
 }
 
-#[cfg(test)]
 pub fn set_catalog(env: &Env, catalog: &PerkCatalog) {
     env.storage().instance().set(&DataKey::Catalog, catalog);
 }
 
-#[cfg(test)]
 pub fn set_user_state(env: &Env, user: &Address, state: &UserPerkState) {
     let key = DataKey::UserState(user.clone());
     env.storage().persistent().set(&key, state);

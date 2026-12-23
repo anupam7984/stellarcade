@@ -1,8 +1,27 @@
 #![allow(dead_code)]
 
-use soroban_sdk::contracttype;
+use soroban_sdk::{contracttype, Address};
+
+/// One binding from a verified legacy index to its authenticated owner.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct OwnerBinding {
+    pub index: u32,
+    pub owner: Address,
+}
 
 /// Per-holder pass record.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct BoundPassHolder {
+    pub holder_index: u32,
+    pub holder: Address,
+    pub uses_remaining: u32,
+    pub issued_at: u64,
+    pub expires_at: u64,
+}
+
+// Exact on-chain record layout written by clients before owner binding.
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct PassHolder {
