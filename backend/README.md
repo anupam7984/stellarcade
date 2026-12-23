@@ -226,6 +226,34 @@ a fixed safe summary ("audit write failed"); raw driver exception text,
 query bindings and metadata are never logged by the audit write path or
 exposed in the health response.
 
+### Deployment network sync
+
+`validateNetworkSync()` verifies the configured `NETWORK_PROFILE`,
+`STELLAR_NETWORK` and resolved network passphrase against the artifact's
+network identity and the RPC's `getNetwork()` result. It also reads each
+unique contract instance ledger key to detect stale deployment maps after
+network resets. This does not establish code version or initialization
+correctness, only current network identity and presence.
+
+A matching Testnet or Mainnet artifact with a positive integer deployment
+timestamp and nonempty valid contract registry can report `synced: true`
+only after those read-only checks succeed. The legacy `Dev` artifact label
+does not identify one specific RPC network, so it reports unknown rather
+than synced; use the explicit Testnet or Mainnet profile for those
+networks. Missing/invalid artifacts, inconsistent passphrases, failed RPC
+requests and absent contract instances return `synced: false` with a stable
+reason code, without reflecting transport errors or credentials.
+
+### Request correlation IDs
+
+The API accepts one `X-Correlation-Id` token of 1–128 characters containing
+only ASCII letters, digits, `.`, `_`, `:` and `-`. Empty, oversized,
+whitespace-containing, control-character, duplicate/comma-joined or
+otherwise malformed values are replaced with a new UUID. Only that
+accepted/generated value enters the request, async logging context and
+response header. Deliberate reuse of a valid ID across separate requests is
+allowed; distinct concurrent requests maintain their own context.
+
 ### Contract WASM artifact validation
 
 The deployment utility resolves the repository root relative to its own source,
