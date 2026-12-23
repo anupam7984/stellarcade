@@ -1,4 +1,4 @@
-﻿const mockInsert = jest.fn().mockReturnThis();
+const mockInsert = jest.fn().mockReturnThis();
 const mockReturning = jest.fn().mockResolvedValue([{ id: 1 }]);
 
 jest.mock('../../src/config/database', () => {

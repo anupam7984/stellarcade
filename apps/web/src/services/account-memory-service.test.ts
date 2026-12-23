@@ -1,4 +1,4 @@
-﻿import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach } from 'vitest';
 import {
   getRecentAccounts,
   recordAccountUsage,
@@ -7,7 +7,7 @@ import {
 } from './account-memory-service';
 
 const VALID_A = 'GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF';
-const VALID_B = 'GBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB';
+const VALID_B = 'GAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQDZ7H';
 
 function seed(raw: unknown) {
   localStorage.setItem('stc_recent_accounts_v1', JSON.stringify(raw));
@@ -45,10 +45,10 @@ describe('account-memory-service', () => {
       { address: VALID_A, lastUsedAt: 10, label: 'old' },
       { address: VALID_B, lastUsedAt: 20 },
       { address: VALID_A, lastUsedAt: 30, label: 'new' },
-      { address: 'GCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC', lastUsedAt: 1 },
-      { address: 'GDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD', lastUsedAt: 2 },
-      { address: 'GEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE', lastUsedAt: 3 },
-      { address: 'GFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF', lastUsedAt: 4 },
+      { address: 'GABAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEJXA', lastUsedAt: 1 },
+      { address: 'GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC', lastUsedAt: 2 },
+      { address: 'GACAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAJJHP', lastUsedAt: 3 },
+      { address: 'GACQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKG7N', lastUsedAt: 4 },
     ]);
     const result = getRecentAccounts();
     expect(result).toHaveLength(5);
