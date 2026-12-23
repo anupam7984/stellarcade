@@ -12,3 +12,12 @@ perform runtime argument validation; an empty form ID is treated literally as
 an ID. The optional interval defaults to 1000 ms. Other delays, including zero
 or negative values, are passed to the platform's `setInterval`, whose native
 delay coercion applies.
+
+# Recent accounts
+
+Recent-account history restores only records with checksum-valid Stellar
+public keys and finite, non-negative Unix timestamps. Optional string
+metadata is trimmed and bounded (64 characters for label/provider; 32 for
+network); malformed records are ignored. Duplicate addresses keep the newest
+entry and the list is sorted and capped at five. Invalid or inaccessible
+localStorage falls back to an empty list without crashing.

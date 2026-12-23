@@ -196,13 +196,35 @@ shared. Without Redis, the guard falls back to process-local memory, which
 still protects a single instance but cannot see requests handled by another
 one.
 
-### Audit metadata redaction
+### Audit metadata redaction and bounds
 
 Audit metadata keys are normalized before the sensitive-key check: lowercase
 with non-alphanumeric characters removed. `Authorization`, `authorization`,
 `private_key`, `private-key` and `privateKey` therefore all redact to
 `[REDACTED]`, including inside nested objects and arrays. Non-sensitive keys
 are preserved.
+
+Metadata is bounded before persistence: cyclic structures and values deeper than
+the audit depth limit are stored as a safe summary (`__audit_metadata_error`),
+and serialized metadata larger than the max byte limit is replaced with a
+bounded `metadata_too_large` summary. These cases are non-blocking and never
+log or persist raw secret values.
+
+### Audit payload hash semantics
+
+`payload_hash` is computed when a `payload` property is explicitly supplied,
+including falsy JSON values (`false`, `0`, `""`, `null`). Omitted payloads do
+not produce a `payload_hash`. Explicit `undefined` payloads are normalized the
+same as `null` for hashing.
+
+### Audit write failure metrics
+
+Audit writes remain non-blocking. Write failures increment bounded in-memory
+health metrics (`failuresTotal`, `lastFailureAt`, `lastFailureMessage`) exposed
+in deep health under `audit.writeFailures`. The last failure message is
+a fixed safe summary ("audit write failed"); raw driver exception text,
+query bindings and metadata are never logged by the audit write path or
+exposed in the health response.
 
 ### Deployment network sync
 
